@@ -319,6 +319,84 @@ class FOS_Store {
 	}
 
 	/**
+	 * License added by hand from the admin (no order, no payment).
+	 *
+	 * @param array $d domain, email (optional), months, days, expires (Y-m-d) — first one set wins: expires, months, days.
+	 * @return int|WP_Error Row id.
+	 */
+	public static function create_manual( $d ) {
+		global $wpdb;
+		$domain = self::domain( $d['domain'] );
+		if ( ! $domain || false === strpos( $domain, '.' ) ) {
+			return new WP_Error( 'domain', 'Enter a valid domain, e.g. myshop.com' );
+		}
+		$t   = self::table();
+		$dup = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM $t WHERE domain = %s AND renewal_of = 0 AND status = 'active' AND expires_at > %s", $domain, gmdate( 'Y-m-d H:i:s' ) ) ); // phpcs:ignore
+		if ( $dup ) {
+			return new WP_Error( 'dup', sprintf( '%s already has an active license (#%d). Use Edit on that row to change its expiry.', $domain, $dup ) );
+		}
+		$months = (int) $d['months'];
+		$days   = (int) $d['days'];
+		if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', (string) $d['expires'] ) ) {
+			$expires = get_gmt_from_date( $d['expires'] . ' 23:59:59' );
+			$months  = 0;
+		} elseif ( in_array( $months, array( 1, 3, 6, 12 ), true ) ) {
+			$expires = gmdate( 'Y-m-d H:i:s', strtotime( '+' . $months . ' months' ) );
+		} elseif ( $days > 0 ) {
+			$expires = gmdate( 'Y-m-d H:i:s', time() + $days * DAY_IN_SECONDS );
+			$months  = 0;
+		} else {
+			return new WP_Error( 'expiry', 'Choose a package, a number of days or an expiry date.' );
+		}
+		if ( strtotime( $expires . ' UTC' ) <= time() ) {
+			return new WP_Error( 'expiry', 'The expiry date must be in the future.' );
+		}
+
+		$user_id = 0;
+		$email   = sanitize_email( (string) $d['email'] );
+		if ( '' !== $email ) {
+			if ( ! is_email( $email ) ) {
+				return new WP_Error( 'email', 'That email is not valid.' );
+			}
+			$user = get_user_by( 'email', $email );
+			if ( $user ) {
+				$user_id = (int) $user->ID;
+			} else {
+				// New customer: they set a password with "Forgot password" on the account page.
+				$user_id = wp_insert_user(
+					array(
+						'user_login' => $email,
+						'user_email' => $email,
+						'user_pass'  => wp_generate_password( 24 ),
+						'role'       => 'subscriber',
+					)
+				);
+				if ( is_wp_error( $user_id ) ) {
+					return $user_id;
+				}
+			}
+		}
+
+		$now = gmdate( 'Y-m-d H:i:s' );
+		$wpdb->insert( // phpcs:ignore
+			$t,
+			array(
+				'user_id'     => $user_id,
+				'license_key' => self::new_key(),
+				'months'      => $months,
+				'amount'      => 0,
+				'domain'      => $domain,
+				'method'      => 'manual',
+				'status'      => 'active',
+				'created_at'  => $now,
+				'approved_at' => $now,
+				'expires_at'  => $expires,
+			)
+		);
+		return (int) $wpdb->insert_id;
+	}
+
+	/**
 	 * Approve a pending order: start or extend the license.
 	 *
 	 * @param int $id Order id.

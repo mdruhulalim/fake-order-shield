@@ -45,6 +45,24 @@ class FOS_Admin {
 		$do  = sanitize_key( $_REQUEST['do'] ?? '' );
 		$row = FOS_Store::get( $id );
 		$msg = 'error';
+		if ( 'add' === $do ) {
+			$r = FOS_Store::create_manual(
+				array(
+					'domain'  => sanitize_text_field( wp_unslash( $_POST['domain'] ?? '' ) ),
+					'email'   => sanitize_text_field( wp_unslash( $_POST['email'] ?? '' ) ),
+					'months'  => absint( $_POST['months'] ?? 0 ),
+					'days'    => absint( $_POST['days'] ?? 0 ),
+					'expires' => sanitize_text_field( wp_unslash( $_POST['expires'] ?? '' ) ),
+				)
+			);
+			if ( is_wp_error( $r ) ) {
+				set_transient( 'fos_ls_add_error_' . get_current_user_id(), $r->get_error_message(), 60 );
+				wp_safe_redirect( admin_url( 'admin.php?page=fos-licenses&msg=add_error' ) );
+			} else {
+				wp_safe_redirect( admin_url( 'admin.php?page=fos-licenses&msg=added&id=' . $r ) );
+			}
+			exit;
+		}
 		if ( $row ) {
 			if ( 'approve' === $do ) {
 				$msg = FOS_Store::approve( $id ) ? 'approved' : 'error';
@@ -124,6 +142,29 @@ class FOS_Admin {
 		if ( isset( $notes[ $msg ] ) ) {
 			echo '<div class="notice notice-' . ( 'error' === $msg ? 'error' : 'success' ) . ' is-dismissible"><p>' . esc_html( $notes[ $msg ] ) . '</p></div>';
 		}
+		if ( 'added' === $msg ) {
+			$new = FOS_Store::get( absint( $_GET['id'] ?? 0 ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			if ( $new ) {
+				echo '<div class="notice notice-success is-dismissible"><p>License #' . esc_html( $new->id ) . ' created for <strong>' . esc_html( $new->domain ) . '</strong>, valid until ' . esc_html( get_date_from_gmt( $new->expires_at, 'd M Y' ) ) . '. Key: <code style="font-size:14px;user-select:all">' . esc_html( $new->license_key ) . '</code></p></div>';
+			}
+		} elseif ( 'add_error' === $msg ) {
+			$err = get_transient( 'fos_ls_add_error_' . get_current_user_id() );
+			echo '<div class="notice notice-error is-dismissible"><p>' . esc_html( $err ? $err : 'Could not create the license.' ) . '</p></div>';
+		}
+
+		// Add a license by hand.
+		echo '<details class="postbox" style="max-width:760px;padding:4px 16px"' . ( 'add_error' === $msg ? ' open' : '' ) . '><summary style="cursor:pointer;font-weight:600;padding:10px 0">+ Add a license by hand</summary>';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="padding-bottom:12px">';
+		wp_nonce_field( 'fos_ls_action' );
+		echo '<input type="hidden" name="action" value="fos_ls_action"><input type="hidden" name="do" value="add">';
+		echo '<table class="form-table" role="presentation"><tbody>';
+		echo '<tr><th><label for="fos-add-domain">Domain</label></th><td><input id="fos-add-domain" type="text" name="domain" class="regular-text" placeholder="myshop.com" required></td></tr>';
+		echo '<tr><th><label for="fos-add-email">Customer email</label></th><td><input id="fos-add-email" type="email" name="email" class="regular-text" placeholder="optional"><p class="description">Optional. The license shows in this customer\'s account. If there is no account with this email, one is created (they set a password with "Forgot password").</p></td></tr>';
+		echo '<tr><th><label for="fos-add-months">Validity</label></th><td><select id="fos-add-months" name="months"><option value="1">1 month</option><option value="3">3 months</option><option value="6">6 months</option><option value="12" selected>12 months</option><option value="0">Custom (days or date below)</option></select>';
+		echo ' <input type="number" name="days" min="1" class="small-text" placeholder="days"> or until <input type="date" name="expires"><p class="description">A date wins over days; days are used when Validity is Custom.</p></td></tr>';
+		echo '</tbody></table>';
+		submit_button( 'Create license', 'primary', 'submit', false );
+		echo '</form></details>';
 
 		if ( $edit ) {
 			echo '<div class="postbox" style="max-width:640px;padding:12px 16px"><h2>Edit license #' . esc_html( $edit->id ) . '</h2>';
@@ -154,6 +195,8 @@ class FOS_Admin {
 			echo '<td>' . esc_html( $r->domain ) . ( $r->renewal_of ? '<br><small>Renewal of #' . esc_html( $r->renewal_of ) . '</small>' : '' ) . '</td>';
 			if ( 'trial' === $r->method ) {
 				echo '<td>Free trial</td><td>—</td>';
+			} elseif ( 'manual' === $r->method ) {
+				echo '<td>' . ( $r->months ? esc_html( $r->months ) . ' mo' : 'Custom' ) . ' · added by hand</td><td>—</td>';
 			} else {
 				echo '<td>' . esc_html( $r->months ) . ' mo · ৳' . esc_html( number_format_i18n( $r->amount ) ) . '</td>';
 				echo '<td>' . esc_html( ucfirst( $r->method ) ) . '<br><code>' . esc_html( $r->trx_id ) . '</code><br><small>' . esc_html( $r->sender ) . '</small></td>';

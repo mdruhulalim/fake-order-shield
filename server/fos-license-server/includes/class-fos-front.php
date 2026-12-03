@@ -548,7 +548,7 @@ class FOS_Front {
 						<tr>
 							<td><?php echo esc_html( $r->domain ); ?></td>
 							<td><?php echo ( 'active' === $st || 'expired' === $st ) && $r->license_key ? '<code class="fos-key">' . esc_html( $r->license_key ) . '</code>' : ( $r->renewal_of ? '<span class="fos-muted">রিনিউ অর্ডার</span>' : '<span class="fos-muted">অনুমোদনের পর</span>' ); ?></td>
-							<td><?php echo 'trial' === $r->method ? esc_html( FOS_Store::opt( 'trial_days' ) . ' দিন · ফ্রি' ) : esc_html( $r->months . ' মাস · ' . self::tk( $r->amount ) ); ?></td>
+							<td><?php echo 'trial' === $r->method ? esc_html( FOS_Store::opt( 'trial_days' ) . ' দিন · ফ্রি' ) : ( 'manual' === $r->method ? esc_html( $r->months ? $r->months . ' মাস' : 'বিশেষ মেয়াদ' ) : esc_html( $r->months . ' মাস · ' . self::tk( $r->amount ) ) ); ?></td>
 							<td><span class="fos-pill fos-pill-<?php echo esc_attr( $st ); ?>"><?php echo esc_html( ( 'trial' === $r->method && 'active' === $st ) ? $labels['trial'] : ( isset( $labels[ $st ] ) ? $labels[ $st ] : $st ) ); ?></span></td>
 							<td><?php echo $r->expires_at ? esc_html( get_date_from_gmt( $r->expires_at, 'd M Y' ) ) : '—'; ?></td>
 							<td><?php if ( ! $r->renewal_of && in_array( $st, array( 'active', 'expired' ), true ) ) : ?><a href="<?php echo esc_url( add_query_arg( 'renew', $r->id, FOS_Store::account_url() ) ); ?>#buy"><?php echo 'trial' === $r->method ? 'প্যাকেজ নিন' : 'রিনিউ'; ?></a><?php endif; ?></td>
