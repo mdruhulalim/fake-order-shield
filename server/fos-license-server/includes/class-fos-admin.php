@@ -49,7 +49,10 @@ class FOS_Admin {
 			$r = FOS_Store::create_manual(
 				array(
 					'domain'  => sanitize_text_field( wp_unslash( $_POST['domain'] ?? '' ) ),
-					'email'   => sanitize_text_field( wp_unslash( $_POST['email'] ?? '' ) ),
+					'email'    => sanitize_text_field( wp_unslash( $_POST['email'] ?? '' ) ),
+					'name'     => sanitize_text_field( wp_unslash( $_POST['name'] ?? '' ) ),
+					'phone'    => sanitize_text_field( wp_unslash( $_POST['phone'] ?? '' ) ),
+					'password' => (string) wp_unslash( $_POST['password'] ?? '' ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- passwords are not sanitized.
 					'months'  => absint( $_POST['months'] ?? 0 ),
 					'days'    => absint( $_POST['days'] ?? 0 ),
 					'expires' => sanitize_text_field( wp_unslash( $_POST['expires'] ?? '' ) ),
@@ -145,7 +148,12 @@ class FOS_Admin {
 		if ( 'added' === $msg ) {
 			$new = FOS_Store::get( absint( $_GET['id'] ?? 0 ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			if ( $new ) {
-				echo '<div class="notice notice-success is-dismissible"><p>License #' . esc_html( $new->id ) . ' created for <strong>' . esc_html( $new->domain ) . '</strong>, valid until ' . esc_html( get_date_from_gmt( $new->expires_at, 'd M Y' ) ) . '. Key: <code style="font-size:14px;user-select:all">' . esc_html( $new->license_key ) . '</code></p></div>';
+				$cust = get_userdata( $new->user_id );
+				echo '<div class="notice notice-success is-dismissible"><p>License #' . esc_html( $new->id ) . ' created for <strong>' . esc_html( $new->domain ) . '</strong>, valid until ' . esc_html( get_date_from_gmt( $new->expires_at, 'd M Y' ) ) . '. Key: <code style="font-size:14px;user-select:all">' . esc_html( $new->license_key ) . '</code>';
+				if ( $cust ) {
+					echo '<br>Customer login: <strong>' . esc_html( $cust->user_email ) . '</strong> at <a href="' . esc_url( FOS_Store::account_url() ) . '" target="_blank">' . esc_html( FOS_Store::account_url() ) . '</a> — they see the key there and can renew.';
+				}
+				echo '</p></div>';
 			}
 		} elseif ( 'add_error' === $msg ) {
 			$err = get_transient( 'fos_ls_add_error_' . get_current_user_id() );
@@ -159,7 +167,12 @@ class FOS_Admin {
 		echo '<input type="hidden" name="action" value="fos_ls_action"><input type="hidden" name="do" value="add">';
 		echo '<table class="form-table" role="presentation"><tbody>';
 		echo '<tr><th><label for="fos-add-domain">Domain</label></th><td><input id="fos-add-domain" type="text" name="domain" class="regular-text" placeholder="myshop.com" required></td></tr>';
-		echo '<tr><th><label for="fos-add-email">Customer email</label></th><td><input id="fos-add-email" type="email" name="email" class="regular-text" placeholder="optional"><p class="description">Optional. The license shows in this customer\'s account. If there is no account with this email, one is created (they set a password with "Forgot password").</p></td></tr>';
+		echo '<tr><th colspan="2" style="padding-bottom:0"><strong>Customer account</strong><p class="description" style="font-weight:400">The customer logs in with this email and password on the account page to see the key and renew. If the email already has an account, the license is added to it and its password is not changed.</p></th></tr>';
+		echo '<tr><th><label for="fos-add-name">Name</label></th><td><input id="fos-add-name" type="text" name="name" class="regular-text" autocomplete="off"></td></tr>';
+		echo '<tr><th><label for="fos-add-email">Email</label></th><td><input id="fos-add-email" type="email" name="email" class="regular-text" required autocomplete="off"></td></tr>';
+		echo '<tr><th><label for="fos-add-phone">Mobile</label></th><td><input id="fos-add-phone" type="tel" name="phone" class="regular-text" placeholder="01XXXXXXXXX" autocomplete="off"></td></tr>';
+		echo '<tr><th><label for="fos-add-password">Password</label></th><td><input id="fos-add-password" type="text" name="password" class="regular-text" minlength="8" autocomplete="new-password"><p class="description">At least 8 characters. Needed only for a new account; share it with the customer.</p></td></tr>';
+		echo '<tr><th colspan="2" style="padding-bottom:0"><strong>License</strong></th></tr>';
 		echo '<tr><th><label for="fos-add-months">Validity</label></th><td><select id="fos-add-months" name="months"><option value="1">1 month</option><option value="3">3 months</option><option value="6">6 months</option><option value="12" selected>12 months</option><option value="0">Custom (days or date below)</option></select>';
 		echo ' <input type="number" name="days" min="1" class="small-text" placeholder="days"> or until <input type="date" name="expires"><p class="description">A date wins over days; days are used when Validity is Custom.</p></td></tr>';
 		echo '</tbody></table>';

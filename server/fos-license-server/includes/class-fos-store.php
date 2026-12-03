@@ -321,7 +321,8 @@ class FOS_Store {
 	/**
 	 * License added by hand from the admin (no order, no payment).
 	 *
-	 * @param array $d domain, email (optional), months, days, expires (Y-m-d) — first one set wins: expires, months, days.
+	 * @param array $d domain, email, name, phone, password, months, days, expires (Y-m-d) — first one set wins: expires, months, days.
+	 *                 A new email creates the customer's account (like sign-up); an existing one just gets the license.
 	 * @return int|WP_Error Row id.
 	 */
 	public static function create_manual( $d ) {
@@ -352,29 +353,41 @@ class FOS_Store {
 			return new WP_Error( 'expiry', 'The expiry date must be in the future.' );
 		}
 
-		$user_id = 0;
-		$email   = sanitize_email( (string) $d['email'] );
-		if ( '' !== $email ) {
-			if ( ! is_email( $email ) ) {
-				return new WP_Error( 'email', 'That email is not valid.' );
+		$email = sanitize_email( (string) $d['email'] );
+		if ( ! is_email( $email ) ) {
+			return new WP_Error( 'email', 'Enter the customer\'s email — it is their login.' );
+		}
+		$phone = preg_replace( '/[^0-9+]/', '', (string) $d['phone'] );
+		$user  = get_user_by( 'email', $email );
+		if ( $user ) {
+			$user_id = (int) $user->ID;
+			if ( $phone && ! get_user_meta( $user_id, 'fos_phone', true ) ) {
+				update_user_meta( $user_id, 'fos_phone', $phone );
 			}
-			$user = get_user_by( 'email', $email );
-			if ( $user ) {
-				$user_id = (int) $user->ID;
-			} else {
-				// New customer: they set a password with "Forgot password" on the account page.
-				$user_id = wp_insert_user(
-					array(
-						'user_login' => $email,
-						'user_email' => $email,
-						'user_pass'  => wp_generate_password( 24 ),
-						'role'       => 'subscriber',
-					)
-				);
-				if ( is_wp_error( $user_id ) ) {
-					return $user_id;
-				}
+		} else {
+			// New customer: same account as the sign-up form makes.
+			$name = trim( (string) $d['name'] );
+			$pass = (string) $d['password'];
+			if ( '' === $name ) {
+				return new WP_Error( 'name', 'Enter the customer\'s name for the new account.' );
 			}
+			if ( strlen( $pass ) < 8 ) {
+				return new WP_Error( 'password', 'Set a password of at least 8 characters for the new account.' );
+			}
+			$user_id = wp_insert_user(
+				array(
+					'user_login'   => $email,
+					'user_email'   => $email,
+					'user_pass'    => $pass,
+					'display_name' => $name,
+					'first_name'   => $name,
+					'role'         => 'subscriber',
+				)
+			);
+			if ( is_wp_error( $user_id ) ) {
+				return $user_id;
+			}
+			update_user_meta( $user_id, 'fos_phone', $phone );
 		}
 
 		$now = gmdate( 'Y-m-d H:i:s' );
